@@ -119,7 +119,7 @@
 		document.documentElement.addEventListener("mouseleave", end);
 		window.addEventListener("blur", end);
 
-		// Use the saved width once Unicast sends its settings (the page opens at the saved height already).
+		// Use the saved size once Unicast sends its settings.
 		var tries = 0;
 		var wait = setInterval(function () {
 			var vm = app();
@@ -127,11 +127,21 @@
 			clearInterval(wait);
 			if (!vm) return;
 			vm.$watch(function () { return this.config && this.config.browserWidth; }, function (w) {
-				if (!w || drag) return;
-				var size = current();
-				if (Math.abs(window.innerWidth - size.w) > 1) resize(size.w, size.h);
+				if (w) applySaved();
 			}, { immediate: true });
 		}, 100);
+
+		// Unicast's own start-up code (window.onload in index.html) sets the width to 440 when the page has
+		// finished loading, which in game is often after the settings arrived. Apply the saved size again then.
+		if (document.readyState === "complete") setTimeout(applySaved, 0);
+		else window.addEventListener("load", function () { setTimeout(applySaved, 0); });
+	}
+
+	function applySaved() {
+		var vm = app();
+		if (drag || !vm || !vm.config || !vm.config.browserWidth) return;
+		var size = current();
+		resize(size.w, size.h);
 	}
 
 	if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", setup);
