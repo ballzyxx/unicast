@@ -25,6 +25,7 @@ function fetchRemote(kind, file) {
             const chunks = [];
             res.on('data', (chunk) => chunks.push(chunk));
             res.on('end', () => resolve(Buffer.concat(chunks)));
+            res.on('error', reject);
         });
         req.on('error', reject);
         req.setTimeout(15000, () => {
@@ -47,35 +48,51 @@ function sendIcon(kind, req, res) {
         return;
     }
     const dest = path.join(CACHE, kind, file);
-    if (fs.existsSync(dest)) {
-        sendFile(res, type, fs.readFileSync(dest));
-        return;
-    }
-    const key = kind + '/' + file;
-    let job = inflight.get(key);
-    if (!job) {
-        job = fetchRemote(kind, file).then((buf) => {
-            fs.mkdirSync(path.dirname(dest), { recursive: true });
-            fs.writeFileSync(dest, buf);
-            return buf;
-        }).finally(() => inflight.delete(key));
-        inflight.set(key, job);
-    }
-    job.then((buf) => sendFile(res, type, buf)).catch(() => {
-        if (!res.headersSent) res.status(404).end();
+    fs.readFile(dest, (err, cached) => {
+        if (!err) {
+            sendFile(res, type, cached);
+            return;
+        }
+        const key = kind + '/' + file;
+        let job = inflight.get(key);
+        if (!job) {
+            job = fetchRemote(kind, file).then((buf) => {
+                fs.mkdirSync(path.dirname(dest), { recursive: true });
+                const tmp = dest + '.' + process.pid + '.tmp';
+                fs.writeFileSync(tmp, buf);
+                fs.renameSync(tmp, dest);
+                return buf;
+            }).finally(() => inflight.delete(key));
+            inflight.set(key, job);
+        }
+        job.then((buf) => sendFile(res, type, buf)).catch(() => {
+            if (!res.headersSent) res.status(404).end();
+        });
     });
 }
 
-function install() {
+// Routes added to every Unicast window. Looked up at request time, so a "toolbox reload unicast"
+// uses the reloaded code even though Toolbox keeps the UI module loaded.
+const owners = new WeakSet();
+
+function addRoutes(router) {
+    if (!router || !owners.has(router.mod)) return; // only Unicast's own window
+    router.get('/icons/:file', (req, res) => sendIcon('icons', req, res));
+    router.get('/slots/:file', (req, res) => sendIcon('slots', req, res));
+    router.get('/fonts/:file', (req, res) => sendIcon('fonts', req, res));
+    router.get('/auto-items.json', (req, res) => require('./detect-items').sendExtra(router.mod, res));
+}
+
+function install(mod) {
+    if (mod) owners.add(mod);
     const UI = require('../UI');
-    if (UI.__unicastIcons) return;
-    UI.__unicastIcons = true;
+    UI.__unicastRoutes = addRoutes;
+    if (UI.__unicastRouterHook) return;
+    UI.__unicastRouterHook = true;
     const orig = UI.Router;
     function wrapped(mod, options) {
         const router = orig.call(this, mod, options);
-        router.get('/icons/:file', (req, res) => sendIcon('icons', req, res));
-        router.get('/slots/:file', (req, res) => sendIcon('slots', req, res));
-        router.get('/fonts/:file', (req, res) => sendIcon('fonts', req, res));
+        if (typeof UI.__unicastRoutes === 'function') UI.__unicastRoutes(router);
         return router;
     }
     // Unicast sets the router prototype from UI.Router.prototype at call time.

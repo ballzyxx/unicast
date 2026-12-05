@@ -6,3 +6,5 @@ ui/auto-items.json
 ui/icon-cache/
 scripts/*
 !scripts/generate-manifest.js
+servers/
+online-id.json

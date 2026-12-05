@@ -3,6 +3,7 @@
 const fs = require("fs");
 const path = require("path");
 
+// Item category in the client's DataCenter -> Unicast slot.
 const SLOT_BY_CATEGORY = {
 	style_back: "styleBack",
 	style_body: "styleBody",
@@ -21,24 +22,50 @@ const SLOT_BY_CATEGORY = {
 	style_glaive: "styleWeapon",
 	style_chain: "styleWeapon",
 	style_gauntlet: "styleWeapon",
-	style_shuriken: "styleWeapon"
+	style_shuriken: "styleWeapon",
+	// Gear looks (the Gear tab).
+	dual: "weapon",
+	lance: "weapon",
+	twohand: "weapon",
+	axe: "weapon",
+	circle: "weapon",
+	bow: "weapon",
+	staff: "weapon",
+	rod: "weapon",
+	chain: "weapon",
+	blaster: "weapon",
+	gauntlet: "weapon",
+	shuriken: "weapon",
+	glaive: "weapon",
+	bodyMail: "body",
+	bodyLeather: "body",
+	bodyRobe: "body",
+	handMail: "hand",
+	handLeather: "hand",
+	handRobe: "hand",
+	feetMail: "feet",
+	feetLeather: "feet",
+	feetRobe: "feet",
+	accessoryFace: "face",
+	underwear: "underwear"
 };
 
-const WEAPON_CLASSES = {
-	style_dual: [0],
-	style_lance: [1],
-	style_twohand: [2],
-	style_axe: [3],
-	style_circle: [4],
-	style_bow: [5],
-	style_staff: [6],
-	style_rod: [7],
-	style_chain: [8],
-	style_blaster: [9],
-	style_gauntlet: [10],
-	style_shuriken: [11],
-	style_glaive: [12]
+const WEAPON_CLASS = {
+	dual: 0, lance: 1, twohand: 2, axe: 3, circle: 4, bow: 5, staff: 6, rod: 7,
+	chain: 8, blaster: 9, gauntlet: 10, shuriken: 11, glaive: 12
 };
+
+const CLASS_ID = {
+	warrior: 0, lancer: 1, slayer: 2, berserker: 3, sorcerer: 4, archer: 5, priest: 6,
+	elementalist: 7, mystic: 7, soulless: 8, reaper: 8, engineer: 9, gunner: 9,
+	fighter: 10, brawler: 10, assassin: 11, ninja: 11, glaiver: 12, valkyrie: 12
+};
+
+// Unicast race code = race * 2 + (female ? 1 : 0). Elin is the female Popori.
+const RACE_ID = { human: 0, highelf: 1, aman: 2, castanic: 3, popori: 4, elin: 4, baraka: 5 };
+
+const STATE_DIR = path.join(__dirname, "servers");
+const SCAN_WAIT_MS = 90000;
 
 function cleanName(value) {
 	return String(value || "")
@@ -53,115 +80,158 @@ function iconName(icon) {
 	return String(icon).split(".").pop().replace(/\.png$/i, "").toLowerCase();
 }
 
-function rank(item) {
+function splitList(value) {
+	return String(value || "")
+		.split(/[;,\s]+/)
+		.map(function (s) { return s.trim().toLowerCase(); })
+		.filter(Boolean);
+}
+
+function weaponCategory(category) {
+	return String(category || "").replace(/^style_/, "");
+}
+
+function classesFor(item) {
+	const weapon = WEAPON_CLASS[weaponCategory(item.category)];
+	if (weapon !== undefined) return [weapon];
+	const out = [];
+	for (const name of splitList(item.requiredClass)) {
+		const id = CLASS_ID[name];
+		if (id !== undefined && out.indexOf(id) === -1) out.push(id);
+	}
+	return out.length ? out.sort(function (a, b) { return a - b; }) : false;
+}
+
+function racesFor(item) {
+	const races = splitList(item.requiredRace);
+	const genders = splitList(item.requiredGender);
+	if (!races.length && !genders.length) return false;
+	const raceIds = races.length ? races.map(function (r) { return RACE_ID[r]; }) : [0, 1, 2, 3, 4, 5];
+	if (raceIds.some(function (id) { return id === undefined; })) return false;
+	const out = [];
+	for (let i = 0; i < raceIds.length; i++) {
+		const race = races[i];
+		let sexes = genders.length ? genders.map(function (g) { return g === "female" ? 1 : 0; }) : [0, 1];
+		if (race === "elin") sexes = [1];
+		for (const sex of sexes) {
+			const code = raceIds[i] * 2 + sex;
+			if (out.indexOf(code) === -1) out.push(code);
+		}
+	}
+	return out.length ? out.sort(function (a, b) { return a - b; }) : false;
+}
+
+function rank(item, name) {
 	const period = Number(item.periodInMinute);
 	const permanent = !Number.isFinite(period) || period <= 0 || period >= 4000000000;
-	const tradeable = !/untradeable/i.test(item.name || "");
+	const tradeable = !/untradeable/i.test(name || "");
 	return (permanent ? 2 : 0) + (tradeable ? 1 : 0);
 }
 
+function isJunkName(name) {
+	return /^test\b/i.test(name) || /[가-힣]/.test(name);
+}
+
+function lookKey(slot, item, name) {
+	const look = Number(item.linkLookInfoId) || 0;
+	return look > 0 ? slot + ":L" + look : slot + ":N" + String(name || "").toLowerCase();
+}
+
+// Skins the client has that Unicast's built-in list for this server does not.
 function buildExtra(dcItems, names, misc) {
 	const categories = (misc && misc.categories) || {};
 	const byId = new Map();
 	for (const item of dcItems) {
 		const id = Number(item.id);
-		if (!id) continue;
-		byId.set(id, item);
+		if (id) byId.set(id, item);
 	}
 
 	const present = new Set();
 	const known = new Set();
 	for (const slot of Object.keys(categories)) {
-		const ids = categories[slot] || [];
-		for (const rawId of ids) {
+		for (const rawId of categories[slot] || []) {
 			const id = Number(rawId);
 			present.add(slot + ":" + id);
 			const item = byId.get(id);
-			if (!item) continue;
-			const look = Number(item.linkLookInfoId) || 0;
-			if (look > 0) known.add(slot + ":L" + look);
+			if (item) known.add(lookKey(slot, item, cleanName(names.get(id))));
 		}
 	}
 
 	const chosen = new Map();
 	for (const item of dcItems) {
 		const slot = SLOT_BY_CATEGORY[item.category];
-		if (!slot || !categories[slot]) continue;
+		if (!slot || !Array.isArray(categories[slot])) continue;
 		const id = Number(item.id);
 		if (!id || present.has(slot + ":" + id)) continue;
 		const name = cleanName(names.get(id));
 		const icon = iconName(item.icon);
-		if (!name || !icon) continue;
-		const look = Number(item.linkLookInfoId) || 0;
-		const key = look > 0 ? slot + ":L" + look : slot + ":N" + name.toLowerCase();
+		if (!name || !icon || isJunkName(name)) continue;
+		const key = lookKey(slot, item, name);
 		if (known.has(key)) continue;
-		const candidate = {
-			id: id,
-			slot: slot,
-			category: item.category,
-			name: name,
-			icon: icon,
-			periodInMinute: item.periodInMinute,
-			dyeable: item.changeColorEnable === true || item.changeColorEnable === 1 || item.changeColorEnable === "True"
-		};
+		const candidate = { id: id, slot: slot, item: item, name: name, icon: icon };
 		const prev = chosen.get(key);
-		if (!prev || rank(candidate) > rank(prev) || (rank(candidate) === rank(prev) && candidate.id < prev.id)) {
-			chosen.set(key, candidate);
-		}
+		const r1 = rank(item, name);
+		const r0 = prev ? rank(prev.item, prev.name) : -1;
+		if (!prev || r1 > r0 || (r1 === r0 && id < prev.id)) chosen.set(key, candidate);
 	}
 
 	const extra = { items: {}, categories: {} };
-	for (const candidate of chosen.values()) {
-		extra.items[String(candidate.id)] = {
-			id: candidate.id,
-			icon: candidate.icon,
-			name: candidate.name,
-			classes: WEAPON_CLASSES[candidate.category] || false,
-			races: false,
-			dyeable: candidate.dyeable,
+	const sorted = Array.from(chosen.values()).sort(function (a, b) { return a.id - b.id; });
+	for (const c of sorted) {
+		const item = c.item;
+		extra.items[String(c.id)] = {
+			id: c.id,
+			icon: c.icon,
+			name: c.name,
+			classes: classesFor(item),
+			races: racesFor(item),
+			dyeable: item.changeColorEnable === true || item.changeColorEnable === 1 || item.changeColorEnable === "True" || item.changeColorEnable === "true",
 			nameable: false
 		};
-		if (!extra.categories[candidate.slot]) extra.categories[candidate.slot] = [];
-		extra.categories[candidate.slot].push(candidate.id);
+		if (!extra.categories[c.slot]) extra.categories[c.slot] = [];
+		extra.categories[c.slot].push(c.id);
 	}
 	return extra;
 }
 
 function mergeInto(captured, extra) {
-	if (!captured.data || !captured.data.items || !captured.misc || !captured.misc.categories) return;
+	if (!extra || !captured.data || !captured.data.items || !captured.misc || !captured.misc.categories) return;
 	const items = captured.data.items;
-	Object.keys(extra.items).forEach(function (id) {
+	Object.keys(extra.items || {}).forEach(function (id) {
 		if (!items[id]) items[id] = extra.items[id];
 	});
-	Object.keys(extra.categories).forEach(function (slot) {
+	Object.keys(extra.categories || {}).forEach(function (slot) {
 		const list = captured.misc.categories[slot];
-		if (!list) return;
+		if (!Array.isArray(list)) return;
+		const have = new Set(list.map(Number));
 		extra.categories[slot].forEach(function (id) {
-			if (list.indexOf(id) === -1) list.push(id);
+			if (!have.has(Number(id))) {
+				list.push(Number(id));
+				have.add(Number(id));
+			}
 		});
 	});
 }
 
-async function queryAll(mod, attributes) {
-	return mod.queryData("/ItemData/Item/", [], true, false, attributes);
-}
-
 async function loadFromClient(mod) {
+	const query = function (attributes) {
+		return mod.queryData("/ItemData/Item/", [], true, false, attributes);
+	};
 	let rows;
 	try {
-		rows = await queryAll(mod, ["id", "category", "icon", "linkLookInfoId", "periodInMinute", "changeColorEnable"]);
+		rows = await query(["id", "category", "icon", "linkLookInfoId", "periodInMinute", "changeColorEnable", "requiredRace", "requiredGender", "requiredClass"]);
 	} catch (err) {
-		rows = await queryAll(mod, ["id", "category", "icon"]);
+		rows = await query(["id", "category", "icon"]);
 	}
 	const strings = await mod.queryData("/StrSheet_Item/String/", [], true, false, ["id", "string"]);
 	const items = [];
 	for (const row of rows || []) {
-		const attrs = row.attributes || row;
-		if (attrs && attrs.id) items.push(attrs);
+		const attrs = row && (row.attributes || row);
+		if (attrs && attrs.id && SLOT_BY_CATEGORY[attrs.category]) items.push(attrs);
 	}
 	const names = new Map();
 	for (const row of strings || []) {
-		const attrs = row.attributes || row;
+		const attrs = row && (row.attributes || row);
 		const id = Number(attrs && attrs.id);
 		const name = cleanName(attrs && attrs.string);
 		if (id && name && !names.has(id)) names.set(id, name);
@@ -169,41 +239,172 @@ async function loadFromClient(mod) {
 	return { items: items, names: names };
 }
 
-let scanning = false;
+// ---- which server ----
 
-async function collectAndApply(mod, captured) {
-	const baseline = captured.misc ? JSON.parse(JSON.stringify({ categories: captured.misc.categories })) : null;
-	const run = async function () {
-		if (scanning) return;
-		if (typeof mod.queryData !== "function") return;
-		if (!captured.data || !baseline) return;
-		scanning = true;
-		try {
-			const loaded = await loadFromClient(mod);
-			const extra = buildExtra(loaded.items, loaded.names, baseline);
-			const count = Object.keys(extra.items).length;
-			fs.writeFileSync(path.join(__dirname, "ui", "auto-items.json"), JSON.stringify(extra));
-			mergeInto(captured, extra);
-			if (count > 0) console.log("[unicast] autodetect added " + count + " costumes");
-		} catch (err) {
-			console.error("[unicast] autodetect failed");
-			console.error(err);
-		} finally {
-			scanning = false;
-		}
+function serverInfo(mod) {
+	let id = 0;
+	let name = "";
+	try { id = Number(mod.serverId) || 0; } catch (err) {}
+	try {
+		const list = mod.connection && mod.connection.metadata && mod.connection.metadata.serverList;
+		const entry = list && list[id];
+		name = entry && entry.name ? String(entry.name) : "";
+	} catch (err) {}
+	return { id: id, name: name };
+}
+
+function serverKey(server, folder) {
+	const raw = [folder || "default", server.id || 0, server.name || ""].join("-");
+	return raw.replace(/[^a-z0-9_.-]+/gi, "_").replace(/_+/g, "_").slice(0, 120);
+}
+
+function readSaved(key) {
+	try {
+		const saved = JSON.parse(fs.readFileSync(path.join(STATE_DIR, key + ".json"), "utf8"));
+		if (saved && saved.items && saved.categories) return saved;
+	} catch (err) {}
+	return null;
+}
+
+function writeSaved(key, payload) {
+	try {
+		fs.mkdirSync(STATE_DIR, { recursive: true });
+		const file = path.join(STATE_DIR, key + ".json");
+		const tmp = file + "." + process.pid + ".tmp";
+		fs.writeFileSync(tmp, JSON.stringify(payload));
+		fs.renameSync(tmp, file);
+	} catch (err) {
+		console.error("[unicast] could not save the skin list for this server");
+		console.error(err);
+	}
+}
+
+// ---- per connection ----
+
+const states = new WeakMap();
+
+function start(mod, captured) {
+	if (!captured || !captured.data || !captured.misc) return null;
+	const server = serverInfo(mod);
+	const key = serverKey(server, captured.folder);
+	const baseline = JSON.parse(JSON.stringify({ categories: captured.misc.categories }));
+	const state = {
+		key: key,
+		server: server,
+		folder: captured.folder,
+		extra: null,
+		scanned: false,
+		scanning: null,
+		stopped: false,
+		waiters: [],
+		timer: null
 	};
+	states.set(mod, state);
 
-	if (mod.clientInterface && typeof mod.clientInterface.once === "function") {
-		mod.clientInterface.once("ready", run);
+	const saved = readSaved(key);
+	if (saved) {
+		state.extra = { items: saved.items, categories: saved.categories };
+		mergeInto(captured, state.extra);
 	}
+
+	function wake() {
+		const list = state.waiters.splice(0);
+		list.forEach(function (fn) { fn(); });
+	}
+
+	async function scan() {
+		if (state.stopped || state.scanned) return;
+		if (state.scanning) return state.scanning;
+		if (typeof mod.queryData !== "function") return;
+		state.scanning = (async function () {
+			try {
+				const loaded = await loadFromClient(mod);
+				if (state.stopped) return;
+				const extra = buildExtra(loaded.items, loaded.names, baseline);
+				state.extra = extra;
+				state.scanned = true;
+				mergeInto(captured, extra);
+				writeSaved(key, {
+					server: server.name,
+					serverId: server.id,
+					folder: state.folder,
+					savedAt: new Date().toISOString(),
+					count: Object.keys(extra.items).length,
+					items: extra.items,
+					categories: extra.categories
+				});
+				const count = Object.keys(extra.items).length;
+				console.log("[unicast] " + (server.name || "server " + server.id) + ": " + count + " skins found on the game client that are not in the built-in list");
+			} catch (err) {
+				console.error("[unicast] could not read skins from the game client (will try again at the next login)");
+				console.error(err);
+			} finally {
+				state.scanning = null;
+				wake();
+			}
+		})();
+		return state.scanning;
+	}
+
+	state.scan = scan;
+	// The client interface is already up when a game connection starts; read the skins right away
+	// (server/character list), and try again at login if that failed.
+	state.timer = setTimeout(function () {
+		state.timer = null;
+		scan();
+	}, 1500);
 	if (mod.game && typeof mod.game.on === "function") {
-		mod.game.on("enter_game", run);
+		mod.game.on("enter_game", function () {
+			if (!state.scanned) scan();
+		});
 	}
+	return state;
+}
+
+function stop(mod) {
+	const state = states.get(mod);
+	if (!state) return;
+	state.stopped = true;
+	if (state.timer) clearTimeout(state.timer);
+	state.timer = null;
+	const list = state.waiters.splice(0);
+	list.forEach(function (fn) { fn(); });
+	states.delete(mod);
+}
+
+// GET auto-items.json for the Unicast window of one connection.
+function sendExtra(mod, res) {
+	const state = states.get(mod);
+	const empty = { items: {}, categories: {} };
+	const reply = function () {
+		if (res.headersSent) return;
+		res.set("Content-Type", "application/json");
+		res.set("Cache-Control", "no-store");
+		const extra = (state && state.extra) || empty;
+		res.end(JSON.stringify(Object.assign({ server: state ? state.server.name : "", folder: state ? state.folder : "" }, extra)));
+	};
+	if (!state || state.scanned || state.extra || state.stopped || typeof mod.queryData !== "function") return reply();
+	// First visit to this server: wait for the client read to finish.
+	let done = false;
+	const finish = function () {
+		if (done) return;
+		done = true;
+		clearTimeout(timer);
+		reply();
+	};
+	const timer = setTimeout(finish, SCAN_WAIT_MS);
+	state.waiters.push(finish);
+	if (!state.scanning && state.scan) state.scan();
 }
 
 module.exports = {
 	SLOT_BY_CATEGORY: SLOT_BY_CATEGORY,
 	buildExtra: buildExtra,
 	mergeInto: mergeInto,
-	collectAndApply: collectAndApply
+	racesFor: racesFor,
+	classesFor: classesFor,
+	serverKey: serverKey,
+	start: start,
+	stop: stop,
+	sendExtra: sendExtra
 };

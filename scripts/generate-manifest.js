@@ -7,7 +7,7 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..');
 const OUT = path.join(ROOT, 'manifest.json');
 
-const SKIP_DIR = new Set(['.git', 'scripts', 'saves', 'presets', 'icon-cache']);
+const SKIP_DIR = new Set(['.git', 'scripts', 'saves', 'presets', 'icon-cache', 'servers']);
 const SKIP_FILE = new Set([
     'module.config.json',
     '.gitignore',
@@ -16,6 +16,7 @@ const SKIP_FILE = new Set([
     'bookmarks.json',
     'config.json',
     'ui/auto-items.json',
+    'online-id.json',
 ]);
 const NO_OVERWRITE = new Set();
 

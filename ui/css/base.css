@@ -907,3 +907,38 @@ input:checked+.switch-slider:before {
     font-size: 0.8em;
     z-index: 9999;
 }
+/* server toast (shown when the skin list for this server arrives) */
+.uc-toast {
+    position: fixed;
+    left: 40px;
+    right: 10px;
+    bottom: 14px;
+    z-index: 10000;
+    padding: 8px 12px;
+    border-radius: 10px;
+    background: rgba(22, 17, 33, 0.96);
+    border: 1px solid #4d4070;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55), 0 0 14px rgba(255, 111, 174, 0.18);
+    color: #efeaf8;
+    font-family: Bahnschrift, 'Segoe UI', Arial, sans-serif;
+    font-size: 12px;
+    opacity: 0;
+    -webkit-transform: translateY(12px);
+    transform: translateY(12px);
+    -webkit-transition: opacity .35s, -webkit-transform .35s;
+    transition: opacity .35s, transform .35s;
+    pointer-events: none;
+}
+
+.uc-toast-in {
+    opacity: 1;
+    -webkit-transform: translateY(0);
+    transform: translateY(0);
+}
+
+.uc-toast b {
+    display: block;
+    margin-bottom: 2px;
+    font-size: 13px;
+    color: #ff6fae;
+}
