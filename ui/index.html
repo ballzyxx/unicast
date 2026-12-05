@@ -196,12 +196,16 @@
 
                 <paginate tag="div" ref="paginator" name="favPets" :list="filteredFavPets" :per="12"
                     v-if="filteredFavPets.length > 0">
-                    <div class="content list" v-for="pet in paginated('favPets')" :key="pet.key"
+                    <div class="content list pet-row" v-for="pet in paginated('favPets')" :key="pet.key"
                         @click="usePet(pet.key)">
                         <i class="smooth fa fa-star bookmark-icon"
                             :class="{bookmarked: bookmarks['pets'].indexOf(pet.key) > -1}"
                             @click.stop="bookmark(pet.key, 'pets')"></i>
-                        <div class="smooth list-icon" :class="{activelist: ws_unicast.uniPet === pet.key}"></div>
+                        <div class="icon pet-icon" v-if="pet.icon">
+                            <img class="smooth" :class="{active: ws_unicast.uniPet === pet.key}"
+                                :src="'icons/' + pet.icon + '.png'">
+                        </div>
+                        <div class="smooth list-icon" v-else :class="{activelist: ws_unicast.uniPet === pet.key}"></div>
                         <span class="list-text">{{pet.name}}</span>
                     </div>
                 </paginate>
@@ -1065,13 +1069,17 @@
                     </form>
                     <paginate tag="div" ref="paginator" name="pets" :list="filteredPets" :per="12"
                         v-if="filteredPets.length > 0">
-                        <div class="content list" v-for="pet in paginated('pets')" :key="pet.key"
+                        <div class="content list pet-row" v-for="pet in paginated('pets')" :key="pet.key"
                             @click="usePet(pet.key)">
                             <i class="smooth fa fa-star bookmark-icon"
                                 :class="{bookmarked: bookmarks['pets'].indexOf(pet.key) > -1}"
                                 @click.stop="bookmark(pet.key, 'pets')"></i>
 
-                            <div class="smooth list-icon" :class="{activelist: ws_unicast.uniPet === pet.key}"></div>
+                            <div class="icon pet-icon" v-if="pet.icon">
+                                <img class="smooth" :class="{active: ws_unicast.uniPet === pet.key}"
+                                    :src="'icons/' + pet.icon + '.png'">
+                            </div>
+                            <div class="smooth list-icon" v-else :class="{activelist: ws_unicast.uniPet === pet.key}"></div>
                             <a class="list-text">{{pet.name}}</a>
                         </div>
                     </paginate>

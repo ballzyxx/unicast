@@ -942,3 +942,41 @@ input:checked+.switch-slider:before {
     font-size: 13px;
     color: #ff6fae;
 }
+
+/* Pet rows: picture (pets and partners) or dot, then the name, centred and only as tall as needed. */
+.content.pet-row {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-align-items: center;
+    align-items: center;
+    min-height: 0;
+    padding-right: 34px;
+}
+
+.content.pet-row .list-icon {
+    -webkit-flex: 0 0 13px;
+    flex: 0 0 13px;
+    margin: 0 10px 0 2px;
+}
+
+.content.pet-row .pet-icon {
+    -webkit-flex: 0 0 auto;
+    flex: 0 0 auto;
+    width: auto;
+    margin-right: 10px;
+}
+
+.content.pet-row .pet-icon img {
+    display: block;
+}
+
+.content.pet-row .list-text {
+    -webkit-flex: 1 1 auto;
+    flex: 1 1 auto;
+    max-width: none;
+}
+
+.content.pet-row .bookmark-icon {
+    top: 50%;
+    margin-top: -7px;
+}

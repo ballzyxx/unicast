@@ -9,7 +9,8 @@
 //
 // Pets: Unicast's pet list (mobs.json) is NPC models keyed "huntingZoneId-templateId". Every pet and
 // partner (ServantData) is added under its own name, plus one entry for every NPC model (shape) that
-// has an English name and is not in the list yet.
+// has an English name and is not in the list yet. The window also gets every pet/partner model with its
+// picture (servantIconName) and kind, to show their icons and list them first.
 
 const HANGUL = /[가-힣]/;
 
@@ -107,12 +108,12 @@ async function loadFollowersFromClient(mod) {
 		});
 	}
 
-	const servants = await q("/ServantData/Servant/", [], false, ["id", "type", "huntingZoneId", "npcTemplateId", "defaultName"]);
+	const servants = await q("/ServantData/Servant/", [], false, ["id", "type", "huntingZoneId", "npcTemplateId", "defaultName", "servantIconName"]);
 	for (const row of servants || []) {
 		const a = attrsOf(row);
 		const hz = Number(a.huntingZoneId);
 		const tpl = Number(a.npcTemplateId);
-		if (hz && tpl) out.servants.push({ id: Number(a.id), type: String(a.type || ""), hz: hz, tpl: tpl, nameRef: String(a.defaultName || "") });
+		if (hz && tpl) out.servants.push({ id: Number(a.id), type: String(a.type || ""), hz: hz, tpl: tpl, nameRef: String(a.defaultName || ""), icon: iconName(a.servantIconName) });
 	}
 	const servantNames = await q("/StrSheet_Servant/String/", [], false, ["id", "string"]);
 	for (const row of servantNames || []) {
@@ -266,6 +267,9 @@ function buildPets(client, mobs) {
 		if (shape) haveShapes.add(shape);
 	}
 	const extra = {};
+	// Every pet and partner model (also the ones the list already has), with its picture and kind, so the
+	// window can show their icons and list them first.
+	const servants = {};
 	let pets = 0;
 	let models = 0;
 
@@ -273,6 +277,9 @@ function buildPets(client, mobs) {
 	const seen = new Set();
 	for (const s of client.servants.slice().sort(function (a, b) { return a.id - b.id; })) {
 		const key = s.hz + "-" + s.tpl;
+		const kind = /partner/i.test(s.type) ? "Partner" : "Pet";
+		if (!servants[key]) servants[key] = { kind: kind, icon: s.icon || "" };
+		else if (!servants[key].icon && s.icon) servants[key].icon = s.icon;
 		if (seen.has(key)) continue;
 		seen.add(key);
 		const shape = client.npcs.get(key);
@@ -283,10 +290,12 @@ function buildPets(client, mobs) {
 		// a few pets are only named "KR only" / "No EU license"
 		if (!usableName(name) || /\b(license|only)\b/i.test(name)) name = client.creatureNames.get(key) || name || "";
 		if (!usableName(name)) continue;
-		const kind = /partner/i.test(s.type) ? "Partner" : "Pet";
 		extra[key] = { huntingZoneId: s.hz, templateId: s.tpl, aliases: [kind], name: name + " (" + kind + ")" };
 		pets++;
 	}
+	Object.keys(extra).forEach(function (key) {
+		if (servants[key] && servants[key].icon) extra[key].icon = servants[key].icon;
+	});
 
 	// Every other NPC model with an English name.
 	const byShape = new Map();
@@ -309,7 +318,7 @@ function buildPets(client, mobs) {
 		extra[g.key] = { huntingZoneId: parts[0], templateId: parts[1], aliases: g.names.slice(1, 11), name: g.names[0] };
 		models++;
 	}
-	return { mobs: extra, pets: pets, models: models };
+	return { mobs: extra, servants: servants, pets: pets, models: models };
 }
 
 function mergeFollowers(captured, extra) {

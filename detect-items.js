@@ -67,8 +67,8 @@ const RACE_ID = { human: 0, highelf: 1, aman: 2, castanic: 3, popori: 4, elin: 4
 
 const STATE_DIR = path.join(__dirname, "servers");
 const SCAN_WAIT_MS = 90000;
-// Saved lists from before mounts and pets were found have no "version"; they are rescanned before use.
-const SAVE_VERSION = 2;
+// Saved lists from an older version (no mounts and pets, or no pet pictures) are rescanned before use.
+const SAVE_VERSION = 3;
 
 function cleanName(value) {
 	return String(value || "")
@@ -331,7 +331,8 @@ function start(mod, captured) {
 			mounts: saved.mounts || {},
 			mountSlots: saved.mountSlots || {},
 			canfly: saved.canfly || [],
-			mobs: saved.mobs || {}
+			mobs: saved.mobs || {},
+			servants: saved.servants || {}
 		};
 		state.stale = saved.version !== SAVE_VERSION;
 		mergeInto(captured, state.extra);
@@ -361,6 +362,7 @@ function start(mod, captured) {
 					extra.mountSlots = mounts.mountSlots;
 					extra.canfly = mounts.canfly;
 					extra.mobs = pets.mobs;
+					extra.servants = pets.servants || {};
 					petCounts = pets;
 				} catch (err) {
 					console.error("[unicast] could not read mounts and pets from the game client");
@@ -372,6 +374,7 @@ function start(mod, captured) {
 					extra.mountSlots = state.extra.mountSlots;
 					extra.canfly = state.extra.canfly;
 					extra.mobs = state.extra.mobs;
+					extra.servants = state.extra.servants || {};
 				}
 				state.extra = extra;
 				state.stale = false;
@@ -392,7 +395,8 @@ function start(mod, captured) {
 					mounts: extra.mounts || {},
 					mountSlots: extra.mountSlots || {},
 					canfly: extra.canfly || [],
-					mobs: extra.mobs || {}
+					mobs: extra.mobs || {},
+					servants: extra.servants || {}
 				});
 				console.log("[unicast] " + (server.name || "server " + server.id) + ": found on the game client and not in the built-in lists: " +
 					count + " skins, " + mountCount + " mounts, " + petCount + " pets" +

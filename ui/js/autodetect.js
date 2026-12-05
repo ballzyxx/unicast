@@ -6,6 +6,7 @@
 	var miscRes = null;
 	var mobsRes = null;
 	var extraRes = null;
+	var extraDone = false;
 	var mobsMerged = false;
 	var started = false;
 
@@ -28,10 +29,52 @@
 		});
 	}
 
+	// A usable pet name has a letter and no unfilled game placeholder ("{@Creature:...}").
+	function goodName(name) {
+		return typeof name === "string" && /[A-Za-z\u00C0-\u024F\u0370-\u04FF\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]/.test(name) &&
+			name.indexOf("{@") === -1;
+	}
+
+	function byKey(a, b) {
+		var x = a.split("-"), y = b.split("-");
+		return (Number(x[0]) - Number(y[0])) || (Number(x[1]) - Number(y[1])) || (a < b ? -1 : a > b ? 1 : 0);
+	}
+
+	// Pets list: pictures and "(Pet)"/"(Partner)" for real pets and partners (they are listed first),
+	// a real name for entries named "1", "???" or "!!!", and a number for different models that share a name.
+	function tidyPets(list, servants) {
+		var keys = Object.keys(list).sort(byKey);
+		keys.forEach(function (key) {
+			var pet = list[key];
+			if (!pet || typeof pet !== "object") return;
+			var s = servants[key];
+			if (s) {
+				Vue.set(pet, "servant", true);
+				if (s.icon && !pet.icon) Vue.set(pet, "icon", s.icon);
+				if (s.kind && goodName(pet.name) && !/\((Pet|Partner)\)$/.test(pet.name)) pet.name = pet.name + " (" + s.kind + ")";
+			}
+			if (!goodName(pet.name)) {
+				var alias = (Array.isArray(pet.aliases) ? pet.aliases : []).filter(goodName)[0];
+				pet.name = alias || "Unnamed creature (" + key + ")";
+			}
+		});
+		var groups = {};
+		keys.forEach(function (key) {
+			var pet = list[key];
+			if (!pet || typeof pet !== "object") return;
+			(groups[pet.name] = groups[pet.name] || []).push(key);
+		});
+		Object.keys(groups).forEach(function (name) {
+			var same = groups[name];
+			for (var i = 1; i < same.length; i++) list[same[i]].name = name + " (" + (i + 1) + ")";
+		});
+	}
+
 	function mergeMobs() {
-		if (mobsMerged || !extraRes || !mobsRes || !extraRes.mobs) return;
+		if (mobsMerged || !extraDone || !mobsRes) return;
 		mobsMerged = true;
-		addAll(mobsRes, extraRes.mobs);
+		if (extraRes && extraRes.mobs) addAll(mobsRes, extraRes.mobs);
+		tidyPets(mobsRes, (extraRes && extraRes.servants) || {});
 	}
 
 	function merge(extra) {
@@ -80,6 +123,7 @@
 			timeout: 120000,
 			success: function (extra) {
 				extraRes = extra;
+				extraDone = true;
 				merge(extra);
 				var server = extra && extra.server ? esc(extra.server) : "This server";
 				var parts = [];
@@ -94,7 +138,10 @@
 					? list + " added from your game client"
 					: "everything on your game client is listed") + "</span>");
 			},
-			error: function () {}
+			error: function () {
+				extraDone = true;
+				mergeMobs();
+			}
 		});
 	}
 

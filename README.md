@@ -20,7 +20,7 @@ Toolbox(/8) | Command description
 ## This copy
 
 - **Every server, automatically.** When you connect to a server, Unicast reads that game client's own item list and adds every costume, weapon skin, footstep and gear look that its built-in list is missing. This happens for each server you play in one Toolbox session, not only the first one.
-- **Every mount and pet.** The same read adds every mount look (ground and flying) and every pet and partner the game client has, plus any other creature model the Pets list was missing. Newer flying mounts are also recognised when you ride them, so your flying pick shows on them too. The Followers tab is now called Mounts (it holds Mounts and Pets).
+- **Every mount and pet.** The same read adds every mount look (ground and flying) and every pet and partner the game client has, plus any other creature model the Pets list was missing. Newer flying mounts are also recognised when you ride them, so your flying pick shows on them too. The Followers tab is now called Mounts (it holds Mounts and Pets). In Pets, real pets and partners come first with their pictures, entries named "1", "???" or "!!!" get a real name, and different models with the same name are numbered.
 - **Remembered per server.** The found skins, mounts and pets are saved in `servers/` (one file per server), so the next time you log in there they show at once.
 - **Right race only.** Found costumes keep their race and class limits, so you only see the ones your character can wear.
 - **New look.** The window uses the new "Prism" theme. The old colours are still in Settings → Themes as "Classic".
