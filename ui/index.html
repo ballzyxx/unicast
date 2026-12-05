@@ -25,6 +25,7 @@
     <script src="./js/client.js"></script>
     <script src="./js/vue-color.js"></script>
     <script defer src="./js/autodetect.js"></script>
+    <script defer src="./js/uc-window.js"></script>
     <script defer src="./js/main.js"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css">
     <link rel="stylesheet" href="./css/base.css">
@@ -1068,8 +1069,9 @@
                         </div>
                     </form>
                     <label class="pet-models-toggle" v-if="$ucPets && $ucPets.hasPets">
-                        <input type="checkbox" :checked="$ucPets.showModels"
+                        <input type="checkbox" class="uc-check-input" :checked="$ucPets.showModels"
                             @change="$ucPets.showModels = $event.target.checked">
+                        <span class="uc-check"></span>
                         <span>Show creature models ({{$ucPets.models}} monsters, NPCs and objects)</span>
                     </label>
                     <div class="pet-models-hint"
@@ -1408,11 +1410,18 @@
                         <input class="smooth" type="textbox" v-model='config.maxChangerValue'><br>
 
                         <div class="slider-container">
+                            <p>Window Width: {{config.browserWidth ? config.browserWidth : 440}}px</p>
+                            <input type="range" class="app-slider config-slider" :value="config.browserWidth || 440"
+                                @input="$ucWin.setWidth($event.target.value)" :min="$ucWin.minWidth"
+                                :max="$ucWin.maxWidth">
+                        </div>
+                        <div class="slider-container">
                             <p>Window Height: {{config.browserHeight ? config.browserHeight : ''}}px</p>
                             <input type="range" class="app-slider config-slider" v-model="config.browserHeight"
-                                @input="_tera_client_proxy_.resize_to(440, Number($event.target.value))" min="360"
-                                max="1080">
+                                @input="$ucWin.setHeight($event.target.value)" min="360"
+                                max="1440">
                         </div>
+                        <p class="config-label">Tip: drag the bottom-right corner of the window to resize it.</p>
                     </div>
 
                     <div class="section">

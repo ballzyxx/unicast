@@ -24,6 +24,7 @@ Toolbox(/8) | Command description
 - **Remembered per server.** The found skins, mounts and pets are saved in `servers/` (one file per server), so the next time you log in there they show at once.
 - **Right race only.** Found costumes keep their race and class limits, so you only see the ones your character can wear.
 - **New look.** The window uses the new "Prism" theme. The old colours are still in Settings → Themes as "Classic".
+- **Resizable window.** Drag the bottom-right corner of the window, or use Settings → Window Width / Window Height. The size is remembered.
 - **Fixes.** Closing Unicast only removes its own Ctrl+Shift+U hotkey (it used to remove every mod's hotkeys). `u equip` no longer crashes on unknown ids, and its race check no longer mixes up male and female. Online Mode sends a random id made once on your PC (`online-id.json`) instead of one built from your network cards' MAC addresses. The Weapons lists (Costumes and Gear) show only your class's weapons, sorted A-Z, and the Dark, Earth and Fire Spirit effects have icons. Your chosen pet now stays when you summon your pet again (it used to go back to your real pet), and other Online Mode users' chosen pets show for you. Their changes no longer make your own pet disappear and come back. A chosen pet also shows on a pet that has an in-game appearance change.
 
 ## Support
