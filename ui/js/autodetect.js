@@ -10,6 +10,19 @@
 	var mobsMerged = false;
 	var started = false;
 
+	// Pets list switch: creature models (monsters, NPCs, objects) are hidden unless "Show creature models"
+	// is on. A small Vue instance keeps it reactive for main.js (arrayMobs) and the template ($ucPets).
+	var MODELS_KEY = "unicast.showCreatureModels";
+	var showModels = false;
+	try { showModels = window.localStorage.getItem(MODELS_KEY) === "1"; } catch (e) {}
+	var ucPets = window.Vue ? new Vue({ data: { showModels: showModels, hasPets: false, models: 0 } }) : null;
+	if (ucPets) {
+		Vue.prototype.$ucPets = ucPets;
+		ucPets.$watch("showModels", function (on) {
+			try { window.localStorage.setItem(MODELS_KEY, on ? "1" : "0"); } catch (e) {}
+		});
+	}
+
 	function addAll(target, source) {
 		var added = 0;
 		Object.keys(source || {}).forEach(function (id) {
@@ -68,6 +81,11 @@
 			var same = groups[name];
 			for (var i = 1; i < same.length; i++) list[same[i]].name = name + " (" + (i + 1) + ")";
 		});
+		if (ucPets) {
+			var pets = keys.filter(function (key) { return list[key] && list[key].servant; }).length;
+			ucPets.models = keys.length - pets;
+			ucPets.hasPets = pets > 0;
+		}
 	}
 
 	function mergeMobs() {

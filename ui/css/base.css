@@ -980,3 +980,28 @@ input:checked+.switch-slider:before {
     top: 50%;
     margin-top: -7px;
 }
+
+/* Pets list: "Show creature models" switch and the hint when only creature models match a search. */
+.pet-models-toggle {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-align-items: center;
+    align-items: center;
+    margin: 8px 2px 0;
+    font-size: 12px;
+    opacity: 0.85;
+    cursor: pointer;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+.pet-models-toggle input {
+    margin: 0 8px 0 0;
+    cursor: pointer;
+}
+
+.pet-models-hint {
+    margin: 12px 4px;
+    font-size: 12px;
+    opacity: 0.7;
+}

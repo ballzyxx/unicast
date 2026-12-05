@@ -1067,6 +1067,15 @@
                                 @click="sort = -1"></i>
                         </div>
                     </form>
+                    <label class="pet-models-toggle" v-if="$ucPets && $ucPets.hasPets">
+                        <input type="checkbox" :checked="$ucPets.showModels"
+                            @change="$ucPets.showModels = $event.target.checked">
+                        <span>Show creature models ({{$ucPets.models}} monsters, NPCs and objects)</span>
+                    </label>
+                    <div class="pet-models-hint"
+                        v-if="filteredPets.length === 0 && filterKey && $ucPets && $ucPets.hasPets && !$ucPets.showModels">
+                        No pet or partner matches. Turn on "Show creature models" to search those too.
+                    </div>
                     <paginate tag="div" ref="paginator" name="pets" :list="filteredPets" :per="12"
                         v-if="filteredPets.length > 0">
                         <div class="content list pet-row" v-for="pet in paginated('pets')" :key="pet.key"
