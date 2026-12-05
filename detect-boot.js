@@ -4,9 +4,9 @@ const fs = require("fs");
 const { start: startDetect, stop: stopDetect } = require("./detect-items");
 const { install: installRoutes } = require("./icon-proxy");
 
-// Unicast's main file reads ui/json/<server folder>/data.json and misc.json when each game connection
-// starts. Catch those two reads for every connection (not only the first one after Toolbox starts), so
-// the skins found on the connected client are added to that connection's own lists.
+// Unicast's main file reads ui/json/<server folder>/data.json, misc.json and mobs.json when each game
+// connection starts. Catch those reads for every connection (not only the first one after Toolbox starts),
+// so the skins, mounts and pets found on the connected client are added to that connection's own lists.
 module.exports = function (modModule) {
 	const factory = modModule.exports;
 
@@ -20,6 +20,7 @@ module.exports = function (modModule) {
 			let kind = null;
 			if (name.indexOf("/ui/json/") !== -1 && name.endsWith("/data.json")) kind = "data";
 			else if (name.indexOf("/ui/json/") !== -1 && name.endsWith("/misc.json")) kind = "misc";
+			else if (name.indexOf("/ui/json/") !== -1 && name.endsWith("/mobs.json")) kind = "mobs";
 			if (!kind) return out;
 			try {
 				const text = Buffer.isBuffer(out) ? out.toString("utf8") : String(out);
@@ -46,7 +47,7 @@ module.exports = function (modModule) {
 
 	modModule.exports = function (mod) {
 		installRoutes(mod);
-		const captured = { data: null, misc: null, folder: "" };
+		const captured = { data: null, misc: null, mobs: null, folder: "" };
 		const restore = catchListReads(captured);
 		try {
 			factory.call(this, mod);

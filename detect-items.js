@@ -2,6 +2,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const follow = require("./detect-follow");
 
 // Item category in the client's DataCenter -> Unicast slot.
 const SLOT_BY_CATEGORY = {
@@ -66,6 +67,8 @@ const RACE_ID = { human: 0, highelf: 1, aman: 2, castanic: 3, popori: 4, elin: 4
 
 const STATE_DIR = path.join(__dirname, "servers");
 const SCAN_WAIT_MS = 90000;
+// Saved lists from before mounts and pets were found have no "version"; they are rescanned before use.
+const SAVE_VERSION = 2;
 
 function cleanName(value) {
 	return String(value || "")
@@ -195,7 +198,9 @@ function buildExtra(dcItems, names, misc) {
 }
 
 function mergeInto(captured, extra) {
-	if (!extra || !captured.data || !captured.data.items || !captured.misc || !captured.misc.categories) return;
+	if (!extra) return;
+	follow.mergeFollowers(captured, extra);
+	if (!captured.data || !captured.data.items || !captured.misc || !captured.misc.categories) return;
 	const items = captured.data.items;
 	Object.keys(extra.items || {}).forEach(function (id) {
 		if (!items[id]) items[id] = extra.items[id];
@@ -219,15 +224,18 @@ async function loadFromClient(mod) {
 	};
 	let rows;
 	try {
-		rows = await query(["id", "category", "icon", "linkLookInfoId", "periodInMinute", "changeColorEnable", "requiredRace", "requiredGender", "requiredClass"]);
+		rows = await query(["id", "category", "icon", "linkLookInfoId", "periodInMinute", "changeColorEnable", "requiredRace", "requiredGender", "requiredClass", "linkSkillId"]);
 	} catch (err) {
-		rows = await query(["id", "category", "icon"]);
+		rows = await query(["id", "category", "icon", "linkSkillId"]);
 	}
 	const strings = await mod.queryData("/StrSheet_Item/String/", [], true, false, ["id", "string"]);
 	const items = [];
+	const books = [];
 	for (const row of rows || []) {
 		const attrs = row && (row.attributes || row);
-		if (attrs && attrs.id && SLOT_BY_CATEGORY[attrs.category]) items.push(attrs);
+		if (!attrs || !attrs.id) continue;
+		if (SLOT_BY_CATEGORY[attrs.category]) items.push(attrs);
+		else if (attrs.category === "skillbook" && Number(attrs.linkSkillId) > 0) books.push({ id: Number(attrs.id), skill: Number(attrs.linkSkillId) });
 	}
 	const names = new Map();
 	for (const row of strings || []) {
@@ -236,7 +244,7 @@ async function loadFromClient(mod) {
 		const name = cleanName(attrs && attrs.string);
 		if (id && name && !names.has(id)) names.set(id, name);
 	}
-	return { items: items, names: names };
+	return { items: items, names: names, books: books };
 }
 
 // ---- which server ----
@@ -287,12 +295,26 @@ function start(mod, captured) {
 	if (!captured || !captured.data || !captured.misc) return null;
 	const server = serverInfo(mod);
 	const key = serverKey(server, captured.folder);
-	const baseline = JSON.parse(JSON.stringify({ categories: captured.misc.categories }));
+	// The built-in lists as they are before anything found is added (what the scan compares against).
+	const baseline = {
+		categories: JSON.parse(JSON.stringify(captured.misc.categories)),
+		data: { mounts: {} },
+		misc: {
+			mounts: JSON.parse(JSON.stringify(captured.misc.mounts || {})),
+			canfly: (captured.misc.canfly || []).slice()
+		},
+		mobs: {}
+	};
+	Object.keys(captured.data.mounts || {}).forEach(function (id) {
+		baseline.data.mounts[id] = { vehicleId: captured.data.mounts[id].vehicleId, name: captured.data.mounts[id].name };
+	});
+	Object.keys(captured.mobs || {}).forEach(function (id) { baseline.mobs[id] = true; });
 	const state = {
 		key: key,
 		server: server,
 		folder: captured.folder,
 		extra: null,
+		stale: false,
 		scanned: false,
 		scanning: null,
 		stopped: false,
@@ -303,7 +325,15 @@ function start(mod, captured) {
 
 	const saved = readSaved(key);
 	if (saved) {
-		state.extra = { items: saved.items, categories: saved.categories };
+		state.extra = {
+			items: saved.items,
+			categories: saved.categories,
+			mounts: saved.mounts || {},
+			mountSlots: saved.mountSlots || {},
+			canfly: saved.canfly || [],
+			mobs: saved.mobs || {}
+		};
+		state.stale = saved.version !== SAVE_VERSION;
 		mergeInto(captured, state.extra);
 	}
 
@@ -321,20 +351,52 @@ function start(mod, captured) {
 				const loaded = await loadFromClient(mod);
 				if (state.stopped) return;
 				const extra = buildExtra(loaded.items, loaded.names, baseline);
+				let petCounts = null;
+				try {
+					const client = await follow.loadFollowersFromClient(mod);
+					if (state.stopped) return;
+					const mounts = follow.buildMounts(client, loaded.books, loaded.names, baseline.data, baseline.misc);
+					const pets = captured.mobs ? follow.buildPets(client, baseline.mobs) : { mobs: {}, pets: 0, models: 0 };
+					extra.mounts = mounts.mounts;
+					extra.mountSlots = mounts.mountSlots;
+					extra.canfly = mounts.canfly;
+					extra.mobs = pets.mobs;
+					petCounts = pets;
+				} catch (err) {
+					console.error("[unicast] could not read mounts and pets from the game client");
+					console.error(err);
+				}
+				if (!petCounts && state.extra && state.extra.mobs) {
+					// keep what was found last time
+					extra.mounts = state.extra.mounts;
+					extra.mountSlots = state.extra.mountSlots;
+					extra.canfly = state.extra.canfly;
+					extra.mobs = state.extra.mobs;
+				}
 				state.extra = extra;
+				state.stale = false;
 				state.scanned = true;
 				mergeInto(captured, extra);
+				const count = Object.keys(extra.items).length;
+				const mountCount = Object.keys(extra.mounts || {}).length;
+				const petCount = Object.keys(extra.mobs || {}).length;
 				writeSaved(key, {
+					version: petCounts ? SAVE_VERSION : 1,
 					server: server.name,
 					serverId: server.id,
 					folder: state.folder,
 					savedAt: new Date().toISOString(),
-					count: Object.keys(extra.items).length,
+					count: count,
 					items: extra.items,
-					categories: extra.categories
+					categories: extra.categories,
+					mounts: extra.mounts || {},
+					mountSlots: extra.mountSlots || {},
+					canfly: extra.canfly || [],
+					mobs: extra.mobs || {}
 				});
-				const count = Object.keys(extra.items).length;
-				console.log("[unicast] " + (server.name || "server " + server.id) + ": " + count + " skins found on the game client that are not in the built-in list");
+				console.log("[unicast] " + (server.name || "server " + server.id) + ": found on the game client and not in the built-in lists: " +
+					count + " skins, " + mountCount + " mounts, " + petCount + " pets" +
+					(petCounts ? " (" + petCounts.pets + " pets/partners, " + petCounts.models + " other models)" : ""));
 			} catch (err) {
 				console.error("[unicast] could not read skins from the game client (will try again at the next login)");
 				console.error(err);
@@ -383,7 +445,7 @@ function sendExtra(mod, res) {
 		const extra = (state && state.extra) || empty;
 		res.end(JSON.stringify(Object.assign({ server: state ? state.server.name : "", folder: state ? state.folder : "" }, extra)));
 	};
-	if (!state || state.scanned || state.extra || state.stopped || typeof mod.queryData !== "function") return reply();
+	if (!state || state.scanned || (state.extra && !state.stale) || state.stopped || typeof mod.queryData !== "function") return reply();
 	// First visit to this server: wait for the client read to finish.
 	let done = false;
 	const finish = function () {
