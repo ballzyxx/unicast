@@ -78,17 +78,17 @@
 	"950327": {
 		"id": 950327,
 		"name": "Dark Spirit",
-		"icon": "noicon"
+		"icon": "darkexplosion_tex"
 	},
 	"950328": {
 		"id": 950328,
 		"name": "Earth Spirit",
-		"icon": "noicon"
+		"icon": "earthmeld_tex"
 	},
 	"950329": {
 		"id": 950329,
 		"name": "Fire Spirit",
-		"icon": "noicon"
+		"icon": "flameaura_tex"
 	},
 	"950435": {
 		"id": 950435,
