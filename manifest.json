@@ -1,11 +1,11 @@
 {
     "files": {
-        "README.md": "10633648472b9ffbb73df0cf76162b8b66b52a55e63a629b2d936cc143a67992",
+        "README.md": "0898dd9e65faa2cbddc873c08ac6d2a3ac05cc97d6b350a8e5fdfcbbe34d682e",
         "detect-boot.js": "6b028a1d9a94bee3062e0e0b187b0426c4d46ea677de1f1dfbf116b21fb57af1",
         "detect-follow.js": "6099f7ba8be5030d7635556bdebba6b00219c6ef26acff6a9a3581da465a59e2",
         "detect-items.js": "8ccef66e4da349bddf57ffcc7bad2439aef4fc9656d237fb08d620bffd792f10",
         "icon-proxy.js": "239b32e9cec9cbd7b6c330126ee55ab2f1c31a7e37318f1201e16eb3393c0399",
-        "index.js": "c694afbed2bf38a9409e9b09c6e29e1f69b7d27769d1efc6256104002ab180b8",
+        "index.js": "175e6f7e3d6cba1f4a987b1f0d3be9ad6d7d458dff9bfc8c472a194a6433ce8e",
         "module.json": "ea2ad94494d7f688bf7300a7ce2c9daad9b9e053af6f4249f381c8ed37e7dfae",
         "node_modules/async-limiter/LICENSE": "e5a57cdd72e279910183799153134d0e749a5664fc459c8eacbecf72532b7db3",
         "node_modules/async-limiter/index.js": "d1d2c39b1020b964acdc78963912a5ddd95833b43fff4e50a5d7923781af2941",
