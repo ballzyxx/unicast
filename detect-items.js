@@ -67,8 +67,9 @@ const RACE_ID = { human: 0, highelf: 1, aman: 2, castanic: 3, popori: 4, elin: 4
 
 const STATE_DIR = path.join(__dirname, "servers");
 const SCAN_WAIT_MS = 90000;
-// Saved lists from an older version (no mounts and pets, or no pet pictures) are rescanned before use.
-const SAVE_VERSION = 3;
+// Saved lists from an older version (no mounts and pets, no pet pictures, or footsteps the client has no
+// effect for) are rescanned at the next connection.
+const SAVE_VERSION = 4;
 
 function cleanName(value) {
 	return String(value || "")
@@ -141,7 +142,9 @@ function lookKey(slot, item, name) {
 }
 
 // Skins the client has that Unicast's built-in list for this server does not.
-function buildExtra(dcItems, names, misc) {
+// footEffects: ids in the client's StyleEffectItemData. A footstep without a row there crashes the game when
+// worn (2026-12-13, "Gift A for Loyal Players"), so footsteps are only added when the set is known and has them.
+function buildExtra(dcItems, names, misc, footEffects) {
 	const categories = (misc && misc.categories) || {};
 	const byId = new Map();
 	for (const item of dcItems) {
@@ -166,6 +169,7 @@ function buildExtra(dcItems, names, misc) {
 		if (!slot || !Array.isArray(categories[slot])) continue;
 		const id = Number(item.id);
 		if (!id || present.has(slot + ":" + id)) continue;
+		if (slot === "styleFootprint" && !(footEffects && footEffects.has(id))) continue;
 		const name = cleanName(names.get(id));
 		const icon = iconName(item.icon);
 		if (!name || !icon || isJunkName(name)) continue;
@@ -195,6 +199,12 @@ function buildExtra(dcItems, names, misc) {
 		extra.categories[c.slot].push(c.id);
 	}
 	return extra;
+}
+
+function dropFootsteps(extra) {
+	const ids = (extra && extra.categories && extra.categories.styleFootprint) || [];
+	ids.forEach(function (id) { delete extra.items[String(id)]; });
+	if (extra && extra.categories) delete extra.categories.styleFootprint;
 }
 
 function mergeInto(captured, extra) {
@@ -244,7 +254,21 @@ async function loadFromClient(mod) {
 		const name = cleanName(attrs && attrs.string);
 		if (id && name && !names.has(id)) names.set(id, name);
 	}
-	return { items: items, names: names, books: books };
+	// Footstep effects. If they can't be read, no footsteps are added (null), rather than risk a crash.
+	let footEffects = null;
+	try {
+		const effects = await mod.queryData("/StyleEffectItemData/Item/", [], true, false, ["templateId"]);
+		footEffects = new Set();
+		for (const row of effects || []) {
+			const attrs = row && (row.attributes || row);
+			const id = Number(attrs && attrs.templateId);
+			if (id) footEffects.add(id);
+		}
+	} catch (err) {
+		console.error("[unicast] could not read footstep effects from the game client; footsteps from the client are skipped");
+		console.error(err);
+	}
+	return { items: items, names: names, books: books, footEffects: footEffects };
 }
 
 // ---- which server ----
@@ -335,6 +359,9 @@ function start(mod, captured) {
 			servants: saved.servants || {}
 		};
 		state.stale = saved.version !== SAVE_VERSION;
+		// Lists saved before version 4 can hold footsteps without an effect (they crash the game when worn):
+		// drop all their footsteps until the new scan adds the good ones back.
+		if (!(saved.version >= 4)) dropFootsteps(state.extra);
 		mergeInto(captured, state.extra);
 	}
 
@@ -351,7 +378,7 @@ function start(mod, captured) {
 			try {
 				const loaded = await loadFromClient(mod);
 				if (state.stopped) return;
-				const extra = buildExtra(loaded.items, loaded.names, baseline);
+				const extra = buildExtra(loaded.items, loaded.names, baseline, loaded.footEffects);
 				let petCounts = null;
 				try {
 					const client = await follow.loadFollowersFromClient(mod);
